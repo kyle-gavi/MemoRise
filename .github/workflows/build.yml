@@ -1,0 +1,35 @@
+name: Build Android app
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Create Android project
+        run: |
+          mkdir www && cp index.html web.json kjv.json asv.json bbe.json www/
+          npm init -y
+          npm install @capacitor/core@8.1.0 @capacitor/cli@8.1.0 @capacitor/android@8.1.0 @capacitor/local-notifications@8.0.0
+          npx cap init MemoRise app.memorise.verses --web-dir www
+          npx cap add android
+          RES=android/app/src/main/res
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in $RES/mipmap-*; do cp icon.png $d/ic_launcher.png; cp icon.png $d/ic_launcher_round.png; rm -f $d/ic_launcher_foreground.png; done
+          sed -i "s/versionCode 1/versionCode $GITHUB_RUN_NUMBER/" android/app/build.gradle
+      - name: Build and sign
+        run: |
+          (cd android && ./gradlew assembleDebug)
+          SIGN=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $SIGN sign --ks key.p12 --ks-pass pass:android --out MemoRise.apk android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create build-$GITHUB_RUN_NUMBER MemoRise.apk --title "MemoRise build $GITHUB_RUN_NUMBER" --latest
