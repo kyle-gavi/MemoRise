@@ -19,10 +19,15 @@ button.quiet{background:none;color:var(--ink);border:1px solid var(--soft)}
 .small{color:var(--soft);font-size:.85rem}
 li{margin:.6rem 0}ul{padding-left:1.1rem}
 details{margin-top:1rem}summary{cursor:pointer;font-weight:700;padding:.4rem 0}
+.hint>div:first-child{letter-spacing:.12em}
+body{padding-bottom:6rem}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:.5rem;padding:.5rem .75rem calc(.5rem + env(safe-area-inset-bottom));background:var(--page);border-top:1px solid var(--soft)}
+nav button{background:none;color:var(--soft)}nav button[aria-current]{background:var(--cover);color:#fff}
 </style>
 </head>
 <body>
 <h1>MemoRise</h1>
+<div id="home">
 <div id="count" class="small"></div>
 <main id="study"></main>
 
@@ -41,8 +46,6 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:700;padding:.4rem 0}
 <div id="msg" role="status"></div>
 </details>
 
-<details><summary>My verses</summary><ul id="list"></ul></details>
-
 <details><summary>Reminders and schedule</summary>
 <label>Weekly review day<select id="wd"></select></label>
 <label>Monthly review date (1–28)<input id="md" type="number" min="1" max="28"></label>
@@ -54,6 +57,9 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:700;padding:.4rem 0}
 <button id="restore" class="quiet">Restore backup</button>
 </details>
 
+</div>
+<div id="verses" hidden><div id="list"></div></div>
+<nav><button id="t-home">Study</button><button id="t-verses">My verses</button></nav>
 <script>
 const $=id=>document.getElementById(id);
 const BOOKS="Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalms,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation".split(",");
@@ -91,7 +97,8 @@ function study(){
   function show(){
     card.replaceChildren();
     if(!side)card.append(el("span",c.ref,"ref"),el("span","Say it aloud, then tap to check","small"));
-    else card.append(el("div",side===1?c.text.replace(/(\p{L})[\p{L}’']*/gu,"$1"):c.text),el("div",`${c.ref} (${c.tr})`,"small"));
+    else card.append(el("div",side===1?c.text.replace(/\p{L}[\p{L}’']*/gu,w=>w[0]+w.slice(1).replace(/\p{L}/gu,"_")):c.text),el("div",`${c.ref} (${c.tr})`,"small"));
+    card.classList.toggle("hint",side===1);
     grade.hidden=side!==2;
   }
   show();
@@ -99,14 +106,24 @@ function study(){
 }
 function render(){
   study();
-  $("list").replaceChildren(...data.cards.map((c,i)=>{
-    const li=el("li",`${c.ref} (${c.tr}): ${STAGES[c.stage]}, next ${c.due}`);
-    li.append(btn("Remove",()=>{if(confirm(`Remove ${c.ref}?`)){data.cards.splice(i,1);store();render()}},"quiet"));
-    return li;
+  $("list").replaceChildren(...STAGES.flatMap((name,s)=>{
+    const cards=data.cards.filter(c=>c.stage===s),ul=el("ul","");
+    ul.append(...cards.map(c=>{
+      const li=el("li",`${c.ref} (${c.tr}), next ${c.due}`);
+      li.append(btn("Remove",()=>{if(confirm(`Remove ${c.ref}?`)){data.cards.splice(data.cards.indexOf(c),1);store();render()}},"quiet"));
+      return li;
+    }));
+    return [el("h2",`${name} (${cards.length})`),cards.length?ul:el("p","No verses here yet.","small")];
   }));
   $("wd").value=data.wd;$("md").value=data.md;$("time").value=data.time;
 }
 
+function tab(t){
+  for(const v of ["home","verses"]){$(v).hidden=v!==t;$("t-"+v).toggleAttribute("aria-current",v===t)}
+  scrollTo(0,0);
+}
+$("t-home").onclick=()=>tab("home");$("t-verses").onclick=()=>tab("verses");
+tab("home");
 BOOKS.forEach(b=>$("book").add(new Option(b)));
 $("book").value="John";
 DAYS.forEach((d,i)=>$("wd").add(new Option(d,i)));
